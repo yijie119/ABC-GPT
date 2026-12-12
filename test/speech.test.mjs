@@ -66,3 +66,25 @@ test('empty speech and nomatch events never send an answer',()=>{
  start();audio.endListening()
  assert.deepEqual(log,Array(4).fill('no-speech'))
 })
+test('practice may finish with just an interim transcript, but never grades cancelled or failed speech',()=>{
+ const log=[]
+ const partial=[{transcript:'Look out the window'}]
+ partial.isFinal=false
+ const start=()=>{
+   audio.listen(t=>log.push(t),e=>log.push(e),()=>log.push('ready'),t=>log.push('preview '+t))
+   assert.equal(latest.interimResults,true)
+   latest.onaudiostart();latest.onstart()
+   latest.onresult({results:[partial]})
+ }
+ start();audio.endListening()
+ assert.deepEqual(log,['ready','preview Look out the window','Look out the window'])
+ log.length=0
+ start();latest.onerror({error:'not-allowed'})
+ assert.deepEqual(log,['ready','preview Look out the window','not-allowed'])
+ log.length=0
+ start();audio.stop();latest.onresult({results:[partial]});latest.onend()
+ assert.deepEqual(log,['ready','preview Look out the window'])
+ log.length=0
+ start();latest.onresult({results:[[{transcript:'Look out the window, Kai!'}]]});latest.onend()
+ assert.deepEqual(log,['ready','preview Look out the window','Look out the window, Kai!'])
+})

@@ -3,6 +3,7 @@ import {books,stages,fresh,again,question,act,frames} from './lesson.mjs'
 import {state,persist,save,watch,refresh,status,pair,leave,resolveConflict} from './store.mjs'
 import * as audio from './speech.mjs'
 import {sentences,prompts,newPractice,compareLine,coachingLine,recordScore,summary} from './echo.mjs'
+import {launchPractice,connectToFamily,voiceRoute} from './voice-link.mjs'
 const $=selector=>document.querySelector(selector)
 const app=$('#app'), sheet=$('#sheet')
 const icon=(name,size=22)=>`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]}</svg>`
@@ -20,14 +21,16 @@ let key,p,view='home',toastTimer,auto=false,advance,listen=false,zh=false,expand
 const linesByBook=Object.fromEntries(Object.entries(books).map(([id,b])=>[id,prompts(b)]))
 const practicing=()=>view==='book'&&p?.echo?.index!=null
 const currentLine=()=>linesByBook[key][p.echo.index]
-let result=null,ready=false
+const macPort=$('meta[name="mac-voice"]')?.content
+const voiceSite=!audio.canListen&&macPort?'http://127.0.0.1:'+macPort+'/':''
+let result=null,ready=false,grading=false,disconnectVoice,sendGrade
 function toast(text){
   if(sheet.open&&sheet.querySelector('[role=alert]')){sheet.querySelector('[role=alert]').textContent=text;return}
   $('#toast').textContent=text;$('#toast').classList.add('visible')
   clearTimeout(toastTimer);toastTimer=setTimeout(()=>{$('#toast').classList.remove('visible');$('#toast').textContent=''},3300)
 }
 function stop(){
-  audio.stop();auto=false;listen=ready=false;clearTimeout(advance)
+  audio.stop();auto=false;listen=ready=grading=false;clearTimeout(advance)
   document.querySelectorAll('.reading').forEach(el=>el.classList.remove('reading'))
 }
 function clean(){stop();zh=false;expanded=false;result=null;message=feedback=''}
@@ -82,10 +85,16 @@ function practiceReport(id,data){
     ${weak>=0&&data.voice[weak]<100?`<p>可以再练 <span lang="en">${lines[weak].text}</span></p>`:''}</div>`
 }
 function practiceFeedback(){
-  const best=p.echo.voice[p.echo.index]
-  if(listen)return `<div class="echo-hint recording">${icon('audio-lines',34)}${ready?'正在听，说完点下方按钮。':'正在准备麦克风…'}</div>`
+  const {index,voice,input}=p.echo
+  const best=voice[index]??input[index]
+  if(listen)return `<div class="echo-hint recording">${icon('audio-lines',34)}<div>${grading?'正在打分…':ready?'正在听，请读出上面这句话。':'正在准备麦克风…'}<p id="preview" lang="en"></p></div></div>`
   if(message)return `<div class="echo-hint">${message}</div>`
-  if(!result)return `<div class="echo-hint">${icon('ear',25)}<span>${best!=null?'本句语音最高 '+best+' 分。':'先听一句，再跟着读。'}<br>点单词可以听发音。</span></div>`
+  if(!result){
+    const hint=audio.canListen?'点「开始跟读」，等显示正在听再读。':
+      voiceSite?'这里听不到声音，点「打开语音版」跟读。':'当前网页用不了麦克风。用英文键盘听写后点「打分」。'
+    const label=best==null?'本句还没打分':(voice[index]!=null?'语音':'听写 / 输入')+'最高 '+best+' 分'
+    return `<div class="echo-hint waiting">${icon(best!=null?'star':audio.canListen?'mic':'mic-off',25)}<div><b>${label}</b><p>${hint}</p></div></div>`
+  }
   const {count,matches,score,source}=result
   const advice=score===100?'整句都对上啦！':count===matches.length?'词都找到了，试试只读原句。':
     count===0?'慢慢来，先听一个词。':'点橙色的词，再听一遍。'
@@ -101,10 +110,17 @@ function practice(){
     const mark=!result?'':result.matches[i]?' matched':' missed'
     return btn('word:'+i,word,'echo-word'+mark,'听单词 '+word+(mark===' missed'?'，再练练':''))
   })
-  const main=listen?(ready?'我读完了':'取消'):!audio.canListen?(expanded?'收起键盘':'键盘听写'):result?'再读一次':'点我跟读'
-  const next=last?'结束跟读':'下一句'
+  const main=listen?(grading?'打分中…':ready?'读完打分':'取消'):voiceSite?'打开语音版':result?'再读一次':'开始跟读'
+  const next=last?'结束跟读':voice[index]==null&&input[index]==null?'跳过这句':'下一句'
+  const showInput=expanded||(!audio.canListen&&!voiceSite&&!result)
+  const hasVoice=audio.canListen||!!voiceSite
+  let start=''
+  if(hasVoice&&(!listen||ready)){
+    start=btn(voiceSite?'voice-site':'echo-mic',icon(listen?'square':'mic',22)+main,'mic'+(listen?' active':''),'',grading?'disabled':'')
+  }else if(!hasVoice&&!showInput)start=btn('dictate',icon('keyboard')+'再练一次','primary')
+  const controls=listen?btn('echo-cancel','取消','primary outline'):btn('echo-next',next+icon(last?'check':'arrow-right',20),'primary outline')
   return `<div class="echo-head">
-    <strong>${icon('audio-lines',22)}逐句跟读</strong>
+    <strong>${icon('audio-lines',22)}跟读打分</strong>
     <span aria-hidden="true">${lines.map((_,i)=>`<i class="${index===i?'current':voice[i]!=null||input[i]!=null?'tried':''}"></i>`).join('')}</span>
     <b>${index+1} / ${lines.length}</b></div>
     <div class="spread">
@@ -113,17 +129,14 @@ function practice(){
         <div class="row echo-tools">${btn('demo',icon('volume-2',19)+'听示范','small')}${btn('slow',icon('turtle',20)+'慢一点','small')}</div>
         <div class="echo-text" lang="en">${words.join(' ')}</div>
         <div class="echo-response" role="status">${practiceFeedback()}</div>
-        ${expanded?`<form id="dictate"><label for="dictation">切到英文键盘，点键盘上的麦克风读一句。听写和手动输入都计入输入分。</label>
+        ${showInput?`<form id="dictate"><label for="dictation">用英文键盘听写或输入，成绩单独记录。</label>
           <div class="inline"><input id="dictation" lang="en" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" maxlength="200" placeholder="听写或输入英语" required>
           <button class="primary" type="submit">打分</button></div></form>`:''}
-        <div class="duo">
-          ${btn('echo-mic',icon(listen?'square':audio.canListen?'mic':'keyboard',22)+main,'mic'+(listen?' active':''))}
-          ${btn('echo-next',next+icon(last?'check':'arrow-right',20),'primary outline')}
-        </div>
+        <div class="duo${start?'':' single'}">${start}${controls}</div>
         <div class="row echo-nav">
           ${btn('echo-prev',icon('chevron-left',17)+'上一句','textbtn','',index?'':'disabled')}
-          ${audio.canListen?btn('dictate',icon('keyboard',17)+(expanded?'收起键盘':'键盘听写'),'textbtn'):''}
-          ${btn('echo-exit','退出跟读','textbtn')}
+          ${hasVoice&&!listen?btn('dictate',icon('keyboard',17)+(expanded?'收起键盘':'听写打分'),'textbtn'):''}
+          ${btn('echo-exit',sendGrade?'返回家庭版':'退出跟读','textbtn')}
         </div>
       </div>
     </div>`
@@ -138,17 +151,42 @@ function demo(slow=false,word=null){
     slow,done:()=>el.classList.remove('reading')
   })
 }
-function openPractice(index){
+function openPractice(index,play=true){
   clean()
   const lines=linesByBook[key]
   p.echo??=newPractice(lines.length)
   if(index==null)index=p.stage==='read'?lines.findIndex(l=>l.page===p.page):0
   p.echo.index=index
   if(p.stage==='read')p.page=lines[index].page
-  commit();render();window.scrollTo(0,0);readAloud()
+  commit();render();window.scrollTo(0,0);if(play)readAloud()
+}
+function voiceWindow(){
+  if(!voiceSite||!practicing())return
+  stop()
+  disconnectVoice?.()
+  const book=key
+  disconnectVoice=launchPractice(voiceSite,book,p.echo.index,({source,index,score})=>{
+    const progress=state.books[book]
+    if(!progress?.echo)return
+    const practice=progress.echo
+    practice[source][index]=Math.max(practice[source][index]??0,score)
+    if(practicing()&&key===book){
+      clean()
+      practice.index=index
+      if(p.stage==='read')p.page=currentLine().page
+      render()
+    }
+    save(book,progress)
+  })
+  if(!disconnectVoice){
+    message='语音页未打开。可允许本站弹出窗口，或用下方听写打分。'
+    expanded=true;render()
+  }
 }
 function exitPractice(finished=false){
   clean()
+  if(sendGrade){sendGrade=null;window.close()}
+  disconnectVoice?.();disconnectVoice=null
   p.echo.index=null;commit();render();window.scrollTo(0,0)
   if(finished){
     const {count,average}=summary(p.echo.voice)
@@ -164,6 +202,7 @@ function grade(text,source){
     result={...match,source,text:text.slice(0,200)}
     recordScore(p.echo,source,match.score)
     commit()
+    sendGrade?.(key,p.echo.index,source,match.score)
   }
   render()
   $('.echo-response').scrollIntoView({block:'nearest'})
@@ -177,8 +216,7 @@ function toggleDictation(){
 }
 function echoMic(){
   if(listen){
-    if(ready)audio.endListening()
-    else{stop();render()}
+    if(ready&&!grading){grading=true;render();audio.endListening()}
     return
   }
   if(!audio.canListen){toggleDictation();return}
@@ -187,13 +225,17 @@ function echoMic(){
   listen=true;render()
   audio.listen(text=>grade(text,'voice'),err=>{
     clean()
-    if(err==='no-speech'||err==='aborted')message='没听清，这次不计分。请再读一次。'
+    if(err==='no-speech'||err==='aborted')message='没听清，这次不计分。点「开始跟读」再试一次。'
     else{
-      message=err==='network'?'语音连接中断，试试键盘听写。':'麦克风暂不可用。请检查 Siri、网站权限，或用键盘听写。'
+      message=err==='network'?'语音连接中断，试试键盘听写。':
+        err==='not-allowed'||err==='service-not-allowed'?'语音未获允许。请检查 Safari 的麦克风、语音识别权限和 Siri。':
+        err==='audio-capture'?'没有接收到麦克风声音，试试键盘听写。':'语音暂不可用，试试键盘听写。'
       expanded=true
     }
     render()
-  },()=>{ready=true;render()})
+  },()=>{ready=true;render()},partial=>{
+    if($('#preview'))$('#preview').textContent=partial.slice(0,150)
+  })
 }
 function conversation(){
   const tell=p.stage==='tell',q=question(key,p),list=frames(key,p)
@@ -272,6 +314,7 @@ function render(){
   if($('#heard'))$('#heard').textContent=result.text
 }
 function navigate(to,id,push=true){
+  disconnectVoice?.();disconnectVoice=sendGrade=null
   clean();view=to;code=''
   if(push){
     const url=to==='home'?location.pathname:'#'+(id||to)
@@ -289,6 +332,17 @@ function navigate(to,id,push=true){
 function fromUrl(){
   const id=location.hash.slice(1)
   if(sheet.open)sheet.close()
+  const practice=voiceRoute(location.hash)
+  if(practice){
+    const {key:book,index}=practice
+    history.replaceState({},'','#'+book)
+    navigate('book',book,false)
+    openPractice(index,false)
+    connectToFamily(send=>{
+      if(practicing()&&key===book){sendGrade=send;render()}
+    })
+    return
+  }
   navigate(Object.hasOwn(books,id)?'book':id==='parent'?'parent':'home',id,false)
 }
 function speechFail(){
@@ -405,7 +459,7 @@ document.addEventListener('click',async e=>{
     case 'guide':
       stop();render()
       say(view==='home'?'哥哥，点蓝色的电车。妹妹，点小猫店长。':practicing()?
-        (audio.canListen?'先听示范，点麦克风，等准备好以后读出这句话。橙色的词可以点一下，听完再读。':'先听示范，点键盘听写，用英文键盘上的麦克风读这句话。'):
+        (audio.canListen?'点开始跟读，看到正在听，就大声读这句话。读完，点读完打分。':voiceSite?'点打开语音版，再点开始跟读。':'点输入框，用英文键盘上的麦克风读这句话，再点打分。'):
         p.stage==='read'?
         (key==='cake'&&p.page===2?'点一下转正菜单，看看有什么好吃的。':'点英文听一听。想自己读吗？点跟读打分，试一试。'):
         p.stage==='done'?'想再读一次吗？点下面的大按钮吧。':
@@ -448,6 +502,8 @@ document.addEventListener('click',async e=>{
     case 'slow':demo(true);break
     case 'word':demo(true,+arg);break
     case 'echo-mic':echoMic();break
+    case 'voice-site':voiceWindow();break
+    case 'echo-cancel':clean();render();break
     case 'dictate':toggleDictation();break
     case 'echo-prev':if(p.echo.index>0)openPractice(p.echo.index-1);break
     case 'echo-next':

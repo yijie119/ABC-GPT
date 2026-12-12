@@ -282,6 +282,10 @@ input{background:white;width:100%;padding:12px;border-radius:15px;font-size:17px
 }
 /* Sentence practice */
 .duo{display:grid;grid-template-columns:1fr 1fr;gap:11px;width:min(100%,390px)}
+.duo.single{grid-template-columns:1fr}
+.echo-hint.waiting p{font-size:14px;line-height:1.45;margin-top:3px}
+.echo-hint.waiting b{font-size:17px}
+#preview{overflow-wrap:anywhere;max-height:3em;overflow:auto;font-size:16px}
 .duo button{margin:0;padding:10px 5px;white-space:nowrap;font-size:clamp(16px,1.6vw,18px);border-radius:17px}
 .primary.outline{background:var(--pale);color:var(--deep);box-shadow:0 4px color-mix(in srgb,var(--accent) 23%,white)}
 .utility{gap:clamp(9px,1.2vw,18px)}

@@ -75,6 +75,10 @@ export function makeServer(file=':memory:',tls){
       if(!target.startsWith(pub+sep)||!type||!statSync(target,{throwIfNoEntry:false})?.isFile())return send(404)
       res.writeHead(200,{'Content-Type':type,'Cache-Control':path.startsWith('/art/')?'public, max-age=3600':'no-cache'})
       if(req.method==='HEAD')return res.end()
+      if(type===types['.html']&&local?.listening&&req.socket.server===server&&req.socket.remoteAddress===req.socket.localAddress){
+        const page=readFileSync(target,'utf8')
+        return res.end(page.replace('<head>','<head><meta name="mac-voice" content="'+local.address().port+'">'))
+      }
       createReadStream(target).on('error',()=>res.destroy()).pipe(res)
       return
     }
@@ -128,7 +132,20 @@ export function makeServer(file=':memory:',tls){
   }
   const handler=(req,res)=>handle(req,res).catch(e=>{if(!res.headersSent)res.writeHead(e instanceof SyntaxError||e instanceof TypeError?400:500);res.end()})
   const server=tls?https(tls,handler):http(handler)
-  server.on('close',()=>db.close())
+  // Safari allows speech recognition on the Mac's loopback origin, but may
+  // hide it on the HTTP LAN address. Share the same handler and database.
+  let local
+  server.listenOnMac=(port,callback)=>{
+    local=http(handler)
+    local.once('error',err=>{
+      console.error('本机语音地址启动失败，请检查端口。',err.code)
+    })
+    return local.listen(port,'127.0.0.1',callback)
+  }
+  server.on('close',()=>{
+    if(local?.listening)local.close(()=>db.close())
+    else db.close()
+  })
   return server
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
@@ -151,6 +168,9 @@ if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
   })
   server.listen(port,host,()=>{
     console.log('小芽绘本 '+address)
-    if(home)console.log('请在同一家庭 Wi-Fi 下用 Safari 打开。保持电脑唤醒，按 Control+C 可停止。')
+    if(home){
+      console.log('请在同一家庭 Wi-Fi 下用 Safari 打开。保持电脑唤醒，按 Control+C 可停止。')
+      if(!tls)server.listenOnMac(port,()=>console.log('这台 Mac 上请用 Safari 打开 http://127.0.0.1:'+port+'/ 进行语音跟读。'))
+    }
   })
 }

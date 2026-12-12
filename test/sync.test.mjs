@@ -52,3 +52,22 @@ test('device pairing, revisions, privacy and independent readers', async t=>{
  await api('leave',{},a.token);await api('read',{},a.token,401)
  assert.equal((await api('read',{},b.token)).records.cake.revision,2)
 })
+test('Mac voice and home addresses use one server and close together',async t=>{
+ const server=makeServer()
+ server.listen(0,'127.0.0.1')
+ await once(server,'listening')
+ t.after(()=>server.close())
+ const local=server.listenOnMac(0)
+ await once(local,'listening')
+ const homeUrl='http://127.0.0.1:'+server.address().port
+ const voiceUrl='http://127.0.0.1:'+local.address().port
+ const page=await (await fetch(homeUrl+'/')).text()
+ assert.ok(page.includes('name="mac-voice" content="'+local.address().port+'"'))
+ assert.ok(!(await (await fetch(voiceUrl+'/')).text()).includes('mac-voice'))
+ const p=fresh('train')
+ p.echo=newPractice(10);p.echo.index=8;recordScore(p.echo,'voice',80)
+ const call=async(url,body)=>await (await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})).json()
+ const family=await call(homeUrl+'/api/pair',{initial:{train:p}})
+ const copy=await call(voiceUrl+'/api/join',{code:family.code})
+ assert.deepEqual(copy.records.train.value,p)
+})
