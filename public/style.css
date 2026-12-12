@@ -360,3 +360,32 @@ input{background:white;width:100%;padding:12px;border-radius:15px;font-size:17px
  .echo-head i{width:10px}
  .utility .textbtn{font-size:13px}
 }
+.response-card{justify-content:center;gap:14px}
+.reply-grade{width:min(100%,390px)}
+.retry-score{background:#fff4db;color:#735220}
+.retry-score .score{background:conic-gradient(#edae36 var(--score),#eedebc 0)}
+.heard-answer{width:min(100%,390px);font-size:14px;color:#647275;line-height:1.5}
+.heard-answer strong{display:block;font-size:clamp(19px,2vw,24px);line-height:1.32;color:var(--ink);overflow-wrap:anywhere;max-height:5.28em;overflow:auto}
+.response-card .example{font-size:16px;line-height:1.35}
+.chat .recording{min-height:64px;width:100%;padding:9px 12px}
+.chat .guide{line-height:1.5;margin-bottom:5px}
+.tap-note{color:#667174;font-size:13px}
+.chat .mic.active{margin-right:10px}
+#answer{width:min(100%,390px)}
+#answer button{white-space:nowrap;font-size:16px}
+.last .echo-report{width:min(100%,360px);margin:0}
+@media(max-width:650px){
+ .response-card{gap:10px;padding:6px}
+ .scored .picture{max-width:min(100%,45svh)}
+ .response-card .prompt{font-size:21px}
+ .response-card .caption{font-size:14px}
+ .reply-grade{min-height:80px}
+ .chat .mic.active{margin-right:10px}
+}
+@media(max-width:650px) and (max-height:730px){
+ .scored .picture{max-width:min(100%,38svh)}
+ .response-card{gap:6px}
+ .reply-grade{min-height:70px}
+ .chat .guide{font-size:13px}
+ .talk .visual .picture{max-width:min(100%,39svh)}
+}

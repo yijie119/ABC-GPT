@@ -1,5 +1,6 @@
 import {books} from './lesson.mjs'
 import {prompts} from './echo.mjs'
+import {valid} from './progress.mjs'
 
 // This route contains only a book identifier and a 1-based sentence number.
 // Never include connection credentials, transcripts or previous scores.
@@ -53,4 +54,51 @@ export function connectToFamily(onConnect){
   }
   window.addEventListener('message',handshake)
   parent.postMessage({type:'sprout-ready'},'*')
+}
+
+// A temporary voice tab handles the active conversation. The original tab is
+// the only one writing progress. No answer text or device tokens are passed.
+function talkState(key,value){
+  return valid(key,value)&&!value.echo&&value.previous===null&&['talk','tell','done'].includes(value.stage)
+}
+export function launchTalk(base,key,p,receive){
+  if(!valid(key,p)||!['talk','tell'].includes(p.stage)||p.echo?.index!=null)return null
+  const url=new URL(base)
+  url.hash='answer/'+key
+  const tab=window.open(url.href,'_blank')
+  if(!tab)return null
+  const snapshot={...p,previous:null}
+  delete snapshot.echo
+  let linked=false
+  function onMessage(event){
+    if(event.source!==tab||event.origin!==url.origin)return
+    const data=event.data
+    if(data?.type==='talk-ready'&&!linked){
+      linked=true
+      tab.postMessage({type:'talk-start',key,value:snapshot},url.origin)
+    }else if(linked&&data?.type==='talk-update'&&data.key===key&&talkState(key,data.value)){
+      const value={...data.value,previous:p.previous}
+      if(p.echo)value.echo=p.echo
+      receive(value)
+    }
+  }
+  window.addEventListener('message',onMessage)
+  return ()=>window.removeEventListener('message',onMessage)
+}
+export function connectTalk(key,start){
+  const parent=window.opener
+  if(!parent)return
+  function handshake(event){
+    const data=event.data
+    if(event.source!==parent||!isFamilyOrigin(event.origin)||data?.type!=='talk-start'||
+       data.key!==key||!talkState(key,data.value))return
+    window.removeEventListener('message',handshake)
+    start(data.value,value=>{
+      if(parent.closed||!talkState(key,value))return false
+      parent.postMessage({type:'talk-update',key,value},event.origin)
+      return true
+    })
+  }
+  window.addEventListener('message',handshake)
+  parent.postMessage({type:'talk-ready'},'*')
 }

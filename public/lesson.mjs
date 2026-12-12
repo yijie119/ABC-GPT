@@ -86,15 +86,18 @@ function insights(text){
 }
 export function evaluate(key,p,text){
   const c=insights(text), {w}=c
-  if(!text.trim())return {unheard:true}
-  if(w('i dont know|i do not know|im not sure|help|say again|no idea|i dont understand'))return {tryAgain:'Let’s look together.'}
+  if(!/[a-z0-9]/i.test(text))return {unheard:true}
+  if(w('i dont know|i do not know|im not sure|help|say again|no idea|i dont understand'))return {tryAgain:'Let’s look together.',askedHelp:true}
   if(p.stage==='tell'){
     const list=frames(key,p)
     let covered=p.covered||0, gained=0
     const matches=concept=>concept==='portion'?
       p.food==='ice'?(p.size===2?c.two:c.one)&&!c.cake:(p.size===2?c.big:c.little)&&!c.ice
       :concept==='on'?c.on&&!w('doesnt get on|didnt get on|not get on|on the red train|boards the red train')
-      :concept==='red'?c.red&&!w('not red|not a red|not the red') : c[concept]
+      :concept==='red'?c.red&&!w('not red|not a red|not the red')
+      :concept==='wait'?c.wait&&!w('doesnt wait|does not wait|didnt wait|did not wait|not waiting')
+      :concept==='ice'?c.ice&&!w('not ice|no ice|not the ice')
+      :concept==='cake'?c.cake&&!w('not cake|no cake|not the cake'):c[concept]
     for(let i=p.frame;i<list.length;i++){
       if(!(covered&(1<<i))&&matches(list[i][5])){covered|=1<<i;gained++}
     }
@@ -111,11 +114,15 @@ export function evaluate(key,p,text){
   }
   switch(p.turn){
     case 'why':
-    case 'color':
-      if((c.blue&&!w('not blue|not the blue|doesnt want|doesnt need|isnt blue|isnt the blue|not a blue'))||w('wrong train|not his train|not the right train|isnt his train|his train hasnt come|his train is late|the wrong one|not the one|not his|the other train'))
+    case 'color':{
+      const blue=c.blue&&!w('not (blue|blew)|not the (blue|blew)|doesnt want (the )?blue|doesnt need (the )?blue|isnt blue|isnt the blue|not a blue|does not (need|want) (the )?blue')
+      const reason=w('wrong train|not his train|not the right train|isnt his train|his train hasnt come|his train is late|the wrong one|not the one|not his|the other train|his train is not here|his train isnt here|not the red train')
+      if(w('(wants|needs|takes) (a |the )?red train')&&!w('doesnt|does not|not the red'))return {tryAgain:'Look at his ticket.'}
+      if(blue||(p.turn==='why'&&reason))
         return {end:true,line:'Right! He’s waiting for the blue train.'}
       if(p.turn==='why'&&(c.red||c.wait||w('not blue|not the blue|isnt blue|isnt the blue')))return {turn:'color',partial:true,line:c.red?'Yes, the red train is here.':'Look at his ticket.'}
       return {tryAgain:'Look at the color of his ticket.'}
+    }
     case 'order':
       if(dessert)return (dessert==='ice'?c.one||c.two:c.big||c.little)?portion(dessert):{turn:dessert,food:dessert,line:dessert==='ice'?'Ice cream!':'Cake!'}
       return {tryAgain:'Pick your favorite.'}
@@ -133,17 +140,41 @@ export function evaluate(key,p,text){
       return {tryAgain:'You’re welcome.'}
   }
 }
+// Judge the question asked, not similarity to one model sentence. An explicit
+// request for help, an empty result, and non-speaking actions are ungraded.
+function scoreAnswer(p,q,r,via){
+  if(!['voice','typed'].includes(via)||r.unheard||r.askedHelp)return
+  const source=via==='voice'?'voice':'input',tell=p.stage==='tell'
+  const item=tell?'frame'+p.frame:p.turn
+  const partial=r.partial||(tell&&r.gained&&!(r.covered&(1<<p.frame)))
+  const score=r.tryAgain?0:partial?50:100
+  let reason
+  if(score===0)reason=tell?'还没听到这幅图的关键情节。':'还没听到这道题的要点。'
+  else if(partial)reason=tell?'讲到了后面的情节，再补一补这幅图。':'有线索了，再说说凯要坐哪辆车。'
+  else if(tell)reason=r.gained>1?'一次讲出了 '+r.gained+' 个情节！':'讲到了这幅图的关键情节！'
+  else reason={
+    why:'答到了凯等车的原因！',color:'答对了电车的颜色！',order:'说清楚了想要的甜点！',
+    ice:r.food==='cake'?'说清楚了要换甜点！':'说清楚了要几球！',
+    cake:r.food==='ice'?'说清楚了要换甜点！':'说清楚了要多大一块！',
+    thanks:'会用英语道谢了！',serve:'听懂了顾客的要求！',welcome:'会回应别人的感谢了！'
+  }[item]
+  p.scores??={voice:{},input:{}}
+  const list=p.scores[source]
+  list[item]=Math.max(list[item]??0,score)
+  return {score,reason,source,question:q.en}
+}
 // Advance only after a successful attempt or an explicit skip. The app never stores the answer.
 export function act(key,p,text,via='voice'){
   const retell=p.stage==='tell', q=question(key,p)
   const repeat=retell&&via==='repeat'
   const skip=via==='skip'||repeat, r=skip?{end:true,line:''}:evaluate(key,p,text)
+  const grade=scoreAnswer(p,q,r,via)
   if(r.unheard){p.stats.unheard++;return {message:'没有听清，再试一次或点下方的帮助。'}}
   if(r.tryAgain){
     p.retry=Math.min(2,p.retry+1)
-    if(p.retry>=2){p.hints=4;p.stats.model++;return {line:q.model,model:true,message:'听听示范，可以跟着说，也可以跳过。'}}
+    if(p.retry>=2){p.hints=4;p.stats.model++;return {grade,line:q.model,model:true,message:'听听示范，可以跟着说，也可以跳过。'}}
     p.hints=Math.max(2,p.hints)
-    return {line:r.tryAgain+' '+q.en,message:'看看图，再试一次。'}
+    return {grade,line:r.tryAgain+' '+q.en,message:'看看图，再试一次。'}
   }
   if(repeat)p.stats.repeated=(p.stats.repeated||0)+1
   else if(skip)p.stats.skip++
@@ -164,5 +195,5 @@ export function act(key,p,text,via='voice'){
     else p.frame=next
   }else if(r.end){p.stage='tell';p.frame=0}
   else p.turn=r.turn
-  return {line:r.line,moved:true}
+  return {grade,line:r.line,moved:true}
 }

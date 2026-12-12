@@ -6,37 +6,13 @@ import {fileURLToPath} from 'node:url'
 import {createHash,randomBytes,randomInt} from 'node:crypto'
 import {DatabaseSync} from 'node:sqlite'
 import {networkInterfaces} from 'node:os'
-import {books,fresh,stages} from './public/lesson.mjs'
-import {prompts,newPractice} from './public/echo.mjs'
+import {valid,validNum} from './public/progress.mjs'
+export {valid}
 
 const root=dirname(fileURLToPath(import.meta.url)), pub=resolve(root,'public')
 const types={'.html':'text/html; charset=utf-8','.css':'text/css','.mjs':'text/javascript','.webp':'image/webp','.svg':'image/svg+xml','.png':'image/png','.webmanifest':'application/manifest+json'}
 const hash=str=>createHash('sha256').update(str).digest('hex')
 const secret=()=>randomBytes(32).toString('hex')
-const allowed=(arr,val)=>arr.includes(val)
-const validNum=(i,max=999999)=>Number.isSafeInteger(i)&&i>=0&&i<=max
-const exact=(data,template)=>data&&typeof data==='object'&&!Array.isArray(data)&&Object.keys(template).sort().join('|')===Object.keys(data).sort().join('|')
-const stats=obj=>{
-  const required=fresh('train').stats
-  return (exact(obj,required)||exact(obj,{...required,repeated:0}))&&Object.values(obj).every(v=>validNum(v))
-}
-function validPractice(key,data){
-  const length=prompts(books[key]).length
-  const scores=list=>Array.isArray(list)&&list.length===length&&list.every(n=>n===null||validNum(n,100))
-  return exact(data,newPractice(length))&&(data.index===null||validNum(data.index,length-1))
-    &&scores(data.voice)&&scores(data.input)
-}
-export function valid(key,p){
-  if(typeof key!=='string'||!Object.hasOwn(books,key))return false
-  const shape=fresh(key)
-  if(!exact(p,shape)&&!(exact(p,{...shape,echo:null})&&validPractice(key,p.echo)))return false
-  return allowed(stages,p.stage)&&validNum(p.page,books[key].pages.length-1)
-    &&validNum(p.covered,key==='train'?7:3)
-    &&typeof p.clerk==='boolean'&&typeof p.flipped==='boolean'&&allowed(['cake','ice'],p.food)&&allowed([1,2],p.size)
-    &&validNum(p.frame,key==='train'?2:1)&&validNum(p.hints,4)&&validNum(p.retry,2)&&validNum(p.rounds)
-    &&allowed(key==='train'?['why','color']:p.clerk?['serve','welcome']:['order','ice','cake','thanks'],p.turn)
-    &&stats(p.stats)&&(p.previous===null||stats(p.previous))
-}
 export function makeServer(file=':memory:',tls){
   const db=new DatabaseSync(file)
   db.exec(`

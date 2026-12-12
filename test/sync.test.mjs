@@ -37,6 +37,8 @@ test('device pairing, revisions, privacy and independent readers', async t=>{
  await write('cake',p,1,a.token)
  const other=await api('read',{},b.token)
  assert.deepEqual(other.records.cake.value,p)
+ assert.deepEqual(other.records.cake.value.scores,{voice:{order:100,ice:100},input:{}})
+ await write('cake',{...p,scores:{...p.scores,answer:'private'}},2,a.token,400)
  assert.equal(other.records.train.value.page,4)
  assert.deepEqual(other.records.train.value.echo,train.echo)
  await write('train',{...train,echo:{...train.echo,transcript:'private'}},1,a.token,400)
