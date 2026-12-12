@@ -1,0 +1,44 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+
+// Exercise Safari's prefixed API shape without opening a microphone or sending audio.
+let latest
+class MockRecognition {
+  constructor(){latest=this}
+  start(){}
+  abort(){this.onend?.()}
+  stop(){this.onend?.()}
+}
+let spoken
+globalThis.SpeechSynthesisUtterance=class{constructor(text){this.text=text}}
+globalThis.window={webkitSpeechRecognition:MockRecognition,SpeechSynthesisUtterance,
+ speechSynthesis:{getVoices:()=>[],cancel(){spoken?.onerror?.()},speak(item){spoken=item}}}
+const audio=await import('../public/speech.mjs')
+test('one final utterance yields one answer, even if end is fired twice',()=>{
+ const log=[]
+ audio.listen(t=>log.push(t),e=>log.push(e))
+ assert.equal(latest.lang,'en-US')
+ latest.onresult({results:[[{transcript:'The blue train'}]]})
+ latest.onend()
+ assert.deepEqual(log,['The blue train'])
+})
+test('silence, permission failure, and page changes are separate events',()=>{
+ const log=[]
+ const start=()=>audio.listen(t=>log.push(t),e=>log.push(e))
+ start();latest.onend()
+ start();latest.onerror({error:'not-allowed'})
+ start();audio.stop();latest.onresult({results:[[{transcript:'late'}]]})
+ assert.deepEqual(log,['no-speech','not-allowed'])
+})
+test('cancelled narration does not auto-advance the following page',()=>{
+ const log=[]
+ audio.speak('Kai waits.',{done:()=>log.push('first'),fail:()=>log.push('failed')})
+ const prev=spoken
+ audio.speak('Here comes the train!',{slow:true,done:()=>log.push('second')})
+ prev.onend();spoken.onend()
+ assert.deepEqual(log,['second'])
+ assert.ok(spoken.rate<prev.rate)
+ audio.speak('你好',{zh:true})
+ assert.equal(spoken.lang,'zh-CN')
+ audio.stop()
+})
