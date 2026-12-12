@@ -30,7 +30,9 @@ export function fresh(key, clerk=false) {
 }
 function counts(){return {solo:0, help:0, model:0, skip:0, unheard:0, taps:0, told:0}}
 export function again(key,p,clerk=false){
-  return {...fresh(key,clerk),previous:p.stage==='done'?p.stats:p.previous,rounds:p.rounds}
+  const next={...fresh(key,clerk),previous:p.stage==='done'?p.stats:p.previous,rounds:p.rounds}
+  if(p.echo)next.echo={...p.echo,index:null}
+  return next
 }
 export function serving(p){
   if(p.food==='ice')return p.size===2?'two scoops of ice cream':'one scoop of ice cream'

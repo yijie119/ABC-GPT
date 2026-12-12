@@ -2,6 +2,7 @@ import icons from './icons.mjs'
 import {books,stages,fresh,again,question,act,frames} from './lesson.mjs'
 import {state,persist,save,watch,refresh,status,pair,leave,resolveConflict} from './store.mjs'
 import * as audio from './speech.mjs'
+import {sentences,prompts,newPractice,compareLine,coachingLine,recordScore,summary} from './echo.mjs'
 const $=selector=>document.querySelector(selector)
 const app=$('#app'), sheet=$('#sheet')
 const icon=(name,size=22)=>`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]}</svg>`
@@ -16,16 +17,20 @@ const back=()=>simple('home','chevron-left','回到书架')
 const sparkle=`<svg class="spark" viewBox="0 0 54 56" fill="currentColor" aria-hidden="true"><path d="M31 6Q32 25 48 27Q51 29 48 30Q33 31 31 51Q30 54 29 51Q25 31 11 30Q7 29 11 27Q27 23 29 6Q30 3 31 6"/><path d="M9 0Q10 10 18 11Q10 12 9 22Q8 12 0 11Q8 10 9 0"/></svg>`
 sheet.addEventListener('close',()=>{if(!listen)audio.stop()})
 let key,p,view='home',toastTimer,auto=false,advance,listen=false,zh=false,expanded=false,feedback='',message='',code='',voiceConsent=false
+const linesByBook=Object.fromEntries(Object.entries(books).map(([id,b])=>[id,prompts(b)]))
+const practicing=()=>view==='book'&&p?.echo?.index!=null
+const currentLine=()=>linesByBook[key][p.echo.index]
+let result=null,ready=false
 function toast(text){
   if(sheet.open&&sheet.querySelector('[role=alert]')){sheet.querySelector('[role=alert]').textContent=text;return}
   $('#toast').textContent=text;$('#toast').classList.add('visible')
   clearTimeout(toastTimer);toastTimer=setTimeout(()=>{$('#toast').classList.remove('visible');$('#toast').textContent=''},3300)
 }
 function stop(){
-  audio.stop();auto=false;listen=false;clearTimeout(advance)
+  audio.stop();auto=false;listen=ready=false;clearTimeout(advance)
   document.querySelectorAll('.reading').forEach(el=>el.classList.remove('reading'))
 }
-function clean(){stop();zh=false;expanded=false;message=feedback=''}
+function clean(){stop();zh=false;expanded=false;result=null;message=feedback=''}
 function commit(){save(key,p)}
 function showDialog(title,content){
   sheet.innerHTML=`<div class="dialog-head"><h2 id="dialog-title">${title}</h2>${simple('close','x','关闭')}</div>${content}`
@@ -33,8 +38,8 @@ function showDialog(title,content){
 }
 function card(id){
   const b=books[id],v=state.books[id]
-  const started=v&&(v.page>0||v.stage!=='read')
-  const flag=v?.stage==='done'?icon('circle-check',16)+' 练习完成':started?icon('book-open',16)+' 继续'+stagesCN[v.stage]:''
+  const started=v&&(v.echo?.index!=null||v.page>0||v.stage!=='read')
+  const flag=v?.echo?.index!=null?icon('mic',16)+' 继续跟读':v?.stage==='done'?icon('circle-check',16)+' 练习完成':started?icon('book-open',16)+' 继续'+stagesCN[v.stage]:''
   return `<button class="book ${id}" data-do="open:${id}" aria-label="${b.name}，${b.title}，${started?'继续':'开始阅读'}">
     <span class="cover">${img(b.cover)}${flag?`<span class="flag">${flag}</span>`:''}</span>
     <span class="bookfoot"><span class="name">${b.name}<small lang="en">${b.title}</small></span><span class="go">${icon('arrow-right',29)}</span></span>
@@ -51,21 +56,144 @@ function steps(){
 function reader(){
   const book=books[key]
   return `<header class="inside"><nav>${back()}${guide()}</nav><div class="booktitle"><b lang="en">${book.title}</b><small>${book.name} · ${book.level}${p.clerk?' · 店员':''}</small></div>${sound()}</header>
-    <div class="lesson ${p.stage}">${steps()}${p.stage==='read'?reading():p.stage==='done'?finished():conversation()}</div>`
+    <div class="lesson ${practicing()?'practice':p.stage}">${practicing()?practice():steps()+(p.stage==='read'?reading():p.stage==='done'?finished():conversation())}</div>`
 }
 function reading(){
   const pages=books[key].pages, [art,line,cn]=pages[p.page], last=p.page===pages.length-1
   const flip=art==='cake3'
-  const sentences=line.match(/[^.!?]+[.!?]?/g)
   return `<div class="spread">
     <div class="picture">${img(art,cn)}${flip?btn('flip',icon('rotate-cw',20)+' 转正菜单','rotate','把菜单转正'):''}</div>
     <div class="paper">
       <div class="pagebar">${btn('prev',icon('chevron-left',22),'bare','上一页',p.page===0?'disabled':'')}<span class="dots">${pages.map((_,i)=>btn('page:'+i,`<i></i>`,i===p.page?'selected':'','第 '+(i+1)+' 页')).join('')}</span><span>${p.page+1} / ${pages.length}</span></div>
-      <div class="copy"><div lang="en" class="sentences">${sentences.map((s,i)=>btn('line:'+i,s.trim(),'sentence','听一句 '+s.trim())).join(' ')}</div>${zh?`<p class="translation">${cn}</p>`:''}</div>
+      <div class="copy"><div lang="en" class="sentences">${sentences(line).map((s,i)=>btn('line:'+i,s,'sentence','听一句 '+s)).join(' ')}</div>${zh?`<p class="translation">${cn}</p>`:''}</div>
       <div class="row options">${btn('replay',icon('volume-2',19)+' 重听','small')}${btn('auto',icon(auto?'pause':'headphones',19)+(auto?' 暂停':' 连续听'),'small')}${btn('zh',icon('languages',18)+(zh?' 收起':' 中文'),'small')}</div>
-      ${btn('next',last?'开始问答 '+icon('messages-square'):flip?'转正菜单 '+icon('rotate-cw'):'下一页 '+icon('arrow-right'),'primary wide')}
+      <div class="duo">${btn('practice',icon('mic',21)+'跟读打分','primary outline')}
+      ${btn('next',last?'开始问答 '+icon('messages-square',20):flip?'转正菜单 '+icon('rotate-cw',20):'下一页 '+icon('arrow-right',20),'primary')}</div>
     </div>
   </div>`
+}
+function practiceReport(id,data){
+  const lines=linesByBook[id]
+  const voice=summary(data?.voice||[]),input=summary(data?.input||[])
+  const stats=(label,s)=>`<div><span>${label} · ${s.count}/${lines.length} 句</span><b>${s.average??'—'}${s.count?' 分':''}</b></div>`
+  const weak=voice.count?data.voice.indexOf(Math.min(...data.voice.filter(n=>n!==null))):-1
+  return `<div class="echo-report"><h3>${icon('mic',17)}逐句跟读 <small>平均匹配分</small></h3>
+    ${stats('麦克风',voice)}${input.count?stats('听写 / 输入',input):''}
+    ${weak>=0&&data.voice[weak]<100?`<p>可以再练 <span lang="en">${lines[weak].text}</span></p>`:''}</div>`
+}
+function practiceFeedback(){
+  const best=p.echo.voice[p.echo.index]
+  if(listen)return `<div class="echo-hint recording">${icon('audio-lines',34)}${ready?'正在听，说完点下方按钮。':'正在准备麦克风…'}</div>`
+  if(message)return `<div class="echo-hint">${message}</div>`
+  if(!result)return `<div class="echo-hint">${icon('ear',25)}<span>${best!=null?'本句语音最高 '+best+' 分。':'先听一句，再跟着读。'}<br>点单词可以听发音。</span></div>`
+  const {count,matches,score,source}=result
+  const advice=score===100?'整句都对上啦！':count===matches.length?'词都找到了，试试只读原句。':
+    count===0?'慢慢来，先听一个词。':'点橙色的词，再听一遍。'
+  return `<div class="echo-feedback">
+    <div class="score${score===100?' perfect':''}" style="--score:${score}%"><span>${score}<small>分</small></span></div>
+    <div><small>${source==='voice'?'跟读':'输入'}匹配分 · 对上 ${count}/${matches.length} 词</small><b>${advice}</b>
+    <p>${source==='voice'?'听到':'输入'} <span id="heard" lang="en"></span></p></div></div>`
+}
+function practice(){
+  const {index,voice,input}=p.echo,lines=linesByBook[key],{text,art,alt}=currentLine()
+  const last=index===lines.length-1
+  const words=text.split(' ').map((word,i)=>{
+    const mark=!result?'':result.matches[i]?' matched':' missed'
+    return btn('word:'+i,word,'echo-word'+mark,'听单词 '+word+(mark===' missed'?'，再练练':''))
+  })
+  const main=listen?(ready?'我读完了':'取消'):!audio.canListen?(expanded?'收起键盘':'键盘听写'):result?'再读一次':'点我跟读'
+  const next=last?'结束跟读':'下一句'
+  return `<div class="echo-head">
+    <strong>${icon('audio-lines',22)}逐句跟读</strong>
+    <span aria-hidden="true">${lines.map((_,i)=>`<i class="${index===i?'current':voice[i]!=null||input[i]!=null?'tried':''}"></i>`).join('')}</span>
+    <b>${index+1} / ${lines.length}</b></div>
+    <div class="spread">
+      <div class="picture">${img(art,alt)}</div>
+      <div class="paper echo-panel">
+        <div class="row echo-tools">${btn('demo',icon('volume-2',19)+'听示范','small')}${btn('slow',icon('turtle',20)+'慢一点','small')}</div>
+        <div class="echo-text" lang="en">${words.join(' ')}</div>
+        <div class="echo-response" role="status">${practiceFeedback()}</div>
+        ${expanded?`<form id="dictate"><label for="dictation">切到英文键盘，点键盘上的麦克风读一句。听写和手动输入都计入输入分。</label>
+          <div class="inline"><input id="dictation" lang="en" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" maxlength="200" placeholder="听写或输入英语" required>
+          <button class="primary" type="submit">打分</button></div></form>`:''}
+        <div class="duo">
+          ${btn('echo-mic',icon(listen?'square':audio.canListen?'mic':'keyboard',22)+main,'mic'+(listen?' active':''))}
+          ${btn('echo-next',next+icon(last?'check':'arrow-right',20),'primary outline')}
+        </div>
+        <div class="row echo-nav">
+          ${btn('echo-prev',icon('chevron-left',17)+'上一句','textbtn','',index?'':'disabled')}
+          ${audio.canListen?btn('dictate',icon('keyboard',17)+(expanded?'收起键盘':'键盘听写'),'textbtn'):''}
+          ${btn('echo-exit','退出跟读','textbtn')}
+        </div>
+      </div>
+    </div>`
+}
+function demo(slow=false,word=null){
+  const draft=$('#dictation')?.value
+  stop();message='';render()
+  if(draft)$('#dictation').value=draft
+  const el=word==null?$('.echo-text'):document.querySelectorAll('.echo-word')[word]
+  el.classList.add('reading')
+  say(word==null?currentLine().text:el.textContent.replace(/[.,!?]/g,''),{
+    slow,done:()=>el.classList.remove('reading')
+  })
+}
+function openPractice(index){
+  clean()
+  const lines=linesByBook[key]
+  p.echo??=newPractice(lines.length)
+  if(index==null)index=p.stage==='read'?lines.findIndex(l=>l.page===p.page):0
+  p.echo.index=index
+  if(p.stage==='read')p.page=lines[index].page
+  commit();render();window.scrollTo(0,0);readAloud()
+}
+function exitPractice(finished=false){
+  clean()
+  p.echo.index=null;commit();render();window.scrollTo(0,0)
+  if(finished){
+    const {count,average}=summary(p.echo.voice)
+    const inputs=summary(p.echo.input)
+    toast(count?'语音跟读已练 '+count+' 句，平均 '+average+' 分':inputs.count?'听写或输入已练 '+inputs.count+' 句，平均 '+inputs.average+' 分':'随时可以再来跟读！')
+  }
+}
+function grade(text,source){
+  clean()
+  const match=compareLine(currentLine().text,text)
+  if(!match)message='没听清，这次不计分。请再读一次。'
+  else{
+    result={...match,source,text:text.slice(0,200)}
+    recordScore(p.echo,source,match.score)
+    commit()
+  }
+  render()
+  $('.echo-response').scrollIntoView({block:'nearest'})
+  if(state.sound&&match)say(coachingLine(currentLine().text,match),{slow:match.score<100,fail:()=>{}})
+}
+function toggleDictation(){
+  stop();expanded=!expanded;message=''
+  if(expanded)result=null
+  render()
+  if(expanded)$('#dictation').focus()
+}
+function echoMic(){
+  if(listen){
+    if(ready)audio.endListening()
+    else{stop();render()}
+    return
+  }
+  if(!audio.canListen){toggleDictation();return}
+  clean()
+  if(!state.voice){render();askVoice('practice');return}
+  listen=true;render()
+  audio.listen(text=>grade(text,'voice'),err=>{
+    clean()
+    if(err==='no-speech'||err==='aborted')message='没听清，这次不计分。请再读一次。'
+    else{
+      message=err==='network'?'语音连接中断，试试键盘听写。':'麦克风暂不可用。请检查 Siri、网站权限，或用键盘听写。'
+      expanded=true
+    }
+    render()
+  },()=>{ready=true;render()})
 }
 function conversation(){
   const tell=p.stage==='tell',q=question(key,p),list=frames(key,p)
@@ -91,7 +219,7 @@ function conversation(){
     ${expanded?`<form id="answer" class="inline"><input aria-label="输入英文回答" autocapitalize="off" maxlength="200" placeholder="也可以输入英语…" lang="en" required autocomplete="off"><button aria-label="提交回答" class="primary">${icon('send',19)}</button></form>`:''}
     ${choices?`<div class="row choices" lang="en">${choices}</div>`:''}
     ${tell&&showModel?btn('repeat',icon('check',17)+'我跟读了，继续','small repeated'):''}
-    <div class="row utility">${btn('review','回看绘本','textbtn')}${btn('model','听完整示范','textbtn')}${btn('skip',tell?'跳过这幅图':'跳过问答','textbtn')}</div>
+    <div class="row utility">${btn('review','回看绘本','textbtn')}${btn('practice','跟读打分','textbtn')}${btn('model','听完整示范','textbtn')}${btn('skip',tell?'跳过这幅图':'跳过问答','textbtn')}</div>
     </div></div>`
 }
 function finished(){
@@ -99,10 +227,11 @@ function finished(){
     <div class="last"><span class="medal">${icon('star',34)}</span><h1>${p.stats.told===frames(key,p).length?'故事讲完啦！':'练习结束啦！'}</h1>
     <p>${p.stats.told?'这次你看图表达了 '+p.stats.told+' 个情节。':'下次再来试试看图讲故事吧。'}</p>
     ${key==='cake'?btn('role',icon('refresh-cw')+(p.clerk?'换我当顾客':'换我当店员'),'primary wide'):btn('again',icon('repeat-2')+'再读一遍','primary wide')}
-    <div class="row">${key==='cake'?btn('same','重读绘本','small'):''}${btn('retell','再讲一次','small')}${btn('home','回到书架','small')}</div></div></div>`
+    <div class="row">${key==='cake'?btn('same','重读绘本','small'):''}${btn('retell','再讲一次','small')}${btn('practice',icon('mic',17)+'跟读打分','small')}${btn('home','回到书架','small')}</div></div></div>`
 }
 function resume(id,v){
   if(!v)return '还没开始'
+  if(v.echo?.index!=null)return '逐句跟读 · 第 '+(v.echo.index+1)+' / '+linesByBook[id].length+' 句'
   if(v.stage==='read')return '听读 · 第 '+(v.page+1)+' / '+books[id].pages.length+' 页'
   if(v.stage==='tell')return '看图讲述 · 第 '+(v.frame+1)+' 幅'
   return v.stage==='done'?'已结束本轮练习':'开口问答'
@@ -117,6 +246,7 @@ function report(id){
     <h3>${resume(id,v)}</h3>
     <div class="stats">${Object.entries(fields).map(([k,label])=>`<div><b>${s?.[k]||0}</b>${label}</div>`).join('')}</div>
     <p>${v?.rounds||0} 轮练习 · 本轮复述 ${s?.told||0} 幅图 · 自报跟读 ${s?.repeated||0} 幅</p>
+    ${practiceReport(id,v?.echo)}
     ${v?.previous?`<p>上轮独立作答 ${v.previous.solo} 次，提示后答 ${v.previous.help} 次。</p>`:''}
     <div class="tip">${tip}</div></section>`
 }
@@ -127,7 +257,7 @@ function conflictBlock(){
 function parent(){
   return `<header class="inside">${back()}<h1>家长中心</h1>${simple('refresh','refresh-cw','更新进度')}</header>
     <div class="parents"><div class="reports">${report('train')}${report('cake')}</div>
-    <p class="footnote">独立作答含语音和输入。点选单独记录，未听清不算答错。次数仅反映练习过程。</p>
+    <p class="footnote">跟读分按原句和识别文字的用词、顺序匹配，不能衡量发音和语调。各句取历次最高分，只对已练句子求平均。键盘听写或输入单列。独立作答含语音和输入，未听清不算答错。</p>
     <section class="settings"><h2>${icon('tablet-smartphone')}设备同步</h2><p id="status">${status||(state.token?'已关联家庭，联网后自动同步进度。':'进度保存在本机。用配对码把另一台设备连进来。')}</p>
     ${conflictBlock()}
     ${code?`<div class="code">${code.slice(0,4)} ${code.slice(4)}<small>另一台设备打开同一网址，在家长中心输入此码。10 分钟内有效，仅限一次。</small></div>`:''}
@@ -139,6 +269,7 @@ function parent(){
 function render(){
   app.className=view==='book'?key+' reader':view
   app.innerHTML=view==='home'?home():view==='parent'?parent():reader()
+  if($('#heard'))$('#heard').textContent=result.text
 }
 function navigate(to,id,push=true){
   clean();view=to;code=''
@@ -153,7 +284,7 @@ function navigate(to,id,push=true){
     else poll()
   }
   render();window.scrollTo(0,0)
-  if(push&&view==='book'&&p.stage!=='done')readAloud()
+  if(push&&view==='book'&&(practicing()||p.stage!=='done'))readAloud()
 }
 function fromUrl(){
   const id=location.hash.slice(1)
@@ -170,6 +301,7 @@ function say(text,options={}){
 }
 function readAloud(force=false){
   if(!force&&!state.sound)return
+  if(practicing()){demo();return}
   if(p.stage==='read'){
     const lines=Array.from(document.querySelectorAll('.sentence'))
     function play(i){
@@ -208,7 +340,7 @@ function answer(text,via){
 }
 function askVoice(start){
   voiceConsent=start
-  showDialog('家长确认语音功能',`<p>只有点麦克风时才开始听。系统语音服务可能把声音发送给设备服务商处理，请家长确认后再使用。</p><p>小芽只在当前页面分析文字，家庭同步服务不接收录音或回答原文。你也可以使用键盘和点选。</p>
+  showDialog('家长确认语音功能',`<p>只有主动开启麦克风时才开始听。系统语音服务可能把声音发送给设备服务商处理，请家长确认后再使用。</p><p>跟读分根据识别文字与原句的匹配程度计算。家庭同步只保存进度和分数，不接收录音或回答原文。也可以使用键盘。</p>
     ${btn('allow','同意并开启语音','primary wide')}${btn('close','暂不开启','textbtn wide')}`)
 }
 function microphone(){
@@ -272,8 +404,10 @@ document.addEventListener('click',async e=>{
     case 'reviewpage':say(books[key].pages[+arg][1]);break
     case 'guide':
       stop();render()
-      say(view==='home'?'哥哥，点蓝色的电车。妹妹，点小猫店长。':p.stage==='read'?
-        (key==='cake'&&p.page===2?'点一下转正菜单，看看有什么好吃的。':'点英文听一听，跟着说一说。按下面的大按钮就能继续。'):
+      say(view==='home'?'哥哥，点蓝色的电车。妹妹，点小猫店长。':practicing()?
+        (audio.canListen?'先听示范，点麦克风，等准备好以后读出这句话。橙色的词可以点一下，听完再读。':'先听示范，点键盘听写，用英文键盘上的麦克风读这句话。'):
+        p.stage==='read'?
+        (key==='cake'&&p.page===2?'点一下转正菜单，看看有什么好吃的。':'点英文听一听。想自己读吗？点跟读打分，试一试。'):
         p.stage==='done'?'想再读一次吗？点下面的大按钮吧。':
         p.stage==='talk'?'听听问题，点麦克风说英语，或点下面的答案。':'看图说英语。想不起来就点听完整示范。',{zh:true})
       break
@@ -309,6 +443,18 @@ document.addEventListener('click',async e=>{
       break
     }
     case 'replay':stop();render();readAloud(true);break
+    case 'practice':openPractice();break
+    case 'demo':demo();break
+    case 'slow':demo(true);break
+    case 'word':demo(true,+arg);break
+    case 'echo-mic':echoMic();break
+    case 'dictate':toggleDictation();break
+    case 'echo-prev':if(p.echo.index>0)openPractice(p.echo.index-1);break
+    case 'echo-next':
+      if(p.echo.index+1<linesByBook[key].length)openPractice(p.echo.index+1)
+      else exitPractice(true)
+      break
+    case 'echo-exit':exitPractice();break
     case 'mic':microphone();break
     case 'pick':answer(question(key,p).choices[+arg],'tap');break
     case 'skip':answer('','skip');break
@@ -335,7 +481,8 @@ document.addEventListener('click',async e=>{
       break
     case 'allow':
       state.voice=true;persist();sheet.close();render()
-      if(voiceConsent)microphone()
+      if(voiceConsent==='practice'&&practicing())echoMic()
+      else if(voiceConsent===true)microphone()
       break
     case 'refresh':
       try{await refresh();render();toast(status||'进度已更新')}catch{toast('等待重新连接')}
@@ -359,12 +506,13 @@ document.addEventListener('submit',e=>{
   const value=e.target.querySelector('input').value.trim()
   if(!value)return
   if(e.target.id==='answer')answer(value,'typed')
+  if(e.target.id==='dictate'&&practicing())grade(value,'input')
   if(e.target.id==='join')pairing(value)
 })
 let touch
 app.addEventListener('touchstart',e=>{touch=e.target.closest('.picture')&&e.touches[0]},{passive:true})
 app.addEventListener('touchend',e=>{
-  if(!touch||view!=='book'||p.stage!=='read')return
+  if(!touch||view!=='book'||p.stage!=='read'||practicing())return
   const next=e.changedTouches[0],dx=touch.clientX-next.clientX
   if(Math.abs(dx)>65&&Math.abs(touch.clientY-next.clientY)<42)page(p.page+(dx>0?1:-1))
   touch=null
@@ -372,7 +520,7 @@ app.addEventListener('touchend',e=>{
 window.addEventListener('popstate',fromUrl)
 watch(changed=>{
   if(changed&&view==='book'&&p!==state.books[key]){
-    clean();p=state.books[key];render();toast('已接续另一台设备的进度')
+    clean();if(sheet.open)sheet.close();p=state.books[key];render();toast('已接续另一台设备的进度')
   }else if(changed&&view!=='book'&&!sheet.open)render()
   if($('#status'))$('#status').textContent=status||'已关联家庭，联网后自动同步进度。'
   if(view==='parent'&&!sheet.open&&!!$('.conflict')!==!!Object.keys(state.conflict||{}).length)render()

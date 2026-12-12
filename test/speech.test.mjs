@@ -42,3 +42,27 @@ test('cancelled narration does not auto-advance the following page',()=>{
  assert.equal(spoken.lang,'zh-CN')
  audio.stop()
 })
+test('practice waits for the microphone, skips interim text and ignores cancelled events',()=>{
+ const log=[]
+ const start=()=>audio.listen(t=>log.push(t),e=>log.push(e),()=>log.push('ready'))
+ start()
+ const cancelled=latest
+ start()
+ cancelled.onstart()
+ latest.onstart()
+ const interim=[{transcript:'He needs'}]
+ interim.isFinal=false
+ latest.onresult({results:[interim]})
+ latest.onresult({results:[[{transcript:'He needs'}],[{transcript:'the blue train.'}]]})
+ latest.onerror({error:'aborted'})
+ assert.deepEqual(log,['ready','He needs the blue train.'])
+})
+test('empty speech and nomatch events never send an answer',()=>{
+ const log=[]
+ const start=()=>audio.listen(()=>assert.fail('unexpected answer'),e=>log.push(e))
+ start();latest.onnomatch()
+ start();latest.onresult({results:[]})
+ start();latest.onresult({results:[[{transcript:'   '}]]})
+ start();audio.endListening()
+ assert.deepEqual(log,Array(4).fill('no-speech'))
+})

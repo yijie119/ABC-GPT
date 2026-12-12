@@ -4,7 +4,7 @@ export const canListen=!!(window.SpeechRecognition||window.webkitSpeechRecogniti
 export function stop(){
   ++ticket
   clearTimeout(timer)
-  if(recognition){const active=recognition;recognition=null;active.abort()}
+  if(recognition){const active=recognition;recognition=null;try{active.abort()}catch{}}
   if(synth)synth.cancel()
   speech=null
 }
@@ -25,7 +25,7 @@ export function speak(text,{slow=false,zh=false,done,fail}={}){
   timer=setTimeout(()=>finish(fail),Math.max(9000,text.length*230))
   try{synth.speak(s)}catch{finish(fail)}
 }
-export function listen(onAnswer,onError){
+export function listen(onAnswer,onError,onReady){
   stop()
   const t=ticket
   try{
@@ -33,13 +33,30 @@ export function listen(onAnswer,onError){
     rec.lang='en-US';rec.continuous=false;rec.interimResults=false
     const finish=(fn,val)=>{
       if(ticket!==t||rec!==recognition)return
-      recognition=null;clearTimeout(timer);rec.abort();fn(val)
+      recognition=null;clearTimeout(timer)
+      try{rec.abort()}catch{}
+      fn(val)
     }
-    rec.onresult=e=>finish(onAnswer,e.results[0][0].transcript)
+    rec.onstart=()=>{
+      if(ticket!==t||rec!==recognition)return
+      clearTimeout(timer)
+      timer=setTimeout(()=>finish(onError,'no-speech'),16000)
+      onReady?.()
+    }
+    rec.onresult=e=>{
+      const results=Array.from(e.results||[])
+      if(results.some(r=>r.isFinal===false))return
+      const text=results.map(r=>r[0]?.transcript||'').join(' ').trim()
+      if(text)finish(onAnswer,text)
+      else finish(onError,'no-speech')
+    }
+    rec.onnomatch=()=>finish(onError,'no-speech')
     rec.onerror=e=>finish(onError,e.error)
     rec.onend=()=>finish(onError,'no-speech')
-    timer=setTimeout(()=>finish(onError,'no-speech'),16000)
+    timer=setTimeout(()=>finish(onError,'timeout'),30000)
     rec.start()
   }catch{recognition=null;clearTimeout(timer);onError('not-allowed')}
 }
-export function endListening(){recognition?.stop()}
+export function endListening(){
+  try{recognition?.stop()}catch{recognition?.onerror({error:'aborted'})}
+}

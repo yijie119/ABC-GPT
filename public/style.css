@@ -280,3 +280,79 @@ input{background:white;width:100%;padding:12px;border-radius:15px;font-size:17px
  .reader .booktitle b{font-size:17px}
  .reader .booktitle small{font-size:11px}
 }
+/* Sentence practice */
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:11px;width:min(100%,390px)}
+.duo button{margin:0;padding:10px 5px;white-space:nowrap;font-size:clamp(16px,1.6vw,18px);border-radius:17px}
+.primary.outline{background:var(--pale);color:var(--deep);box-shadow:0 4px color-mix(in srgb,var(--accent) 23%,white)}
+.utility{gap:clamp(9px,1.2vw,18px)}
+.echo-head,.echo-head strong,.echo-head span,.echo-hint,.echo-feedback,.echo-report h3,.echo-report>div{display:flex;align-items:center}
+.echo-head{margin:0 auto 21px;justify-content:center;gap:16px;color:var(--deep);font-size:17px}
+.echo-head strong{gap:7px}
+.echo-head span{gap:5px}
+.echo-head i{border-radius:9px;height:9px;width:clamp(11px,2vw,25px);background:#dfdacb}
+.echo-head .tried{background:#46aa80}
+.echo-head .current{background:var(--accent);transform:scaleY(1.45)}
+.echo-panel{padding-block:16px 0;gap:16px;justify-content:center}
+.echo-text{display:flex;flex-wrap:wrap;justify-content:center;align-items:baseline;gap:1px 8px;margin:auto 0;font-size:clamp(25px,2.4vw,34px)}
+.echo-word{font-weight:740;min-height:46px;border-radius:8px;padding:0 3px;line-height:1.32}
+.echo-word.matched{color:#147353}
+.echo-word.missed{color:#954607;text-decoration:underline dotted #e99840;text-underline-offset:.15em;background:#fff0d6}
+.echo-text.reading button,.echo-word.reading{background:#ffe49d;color:#59451b}
+.echo-response{width:min(100%,390px)}
+.echo-hint,.echo-feedback{min-height:95px;gap:13px;padding:12px 14px;line-height:1.55;border-radius:19px}
+.echo-hint{background:#faf6eb;color:#655a42;justify-content:center;font-weight:575}
+.echo-hint svg{flex:none;color:#b17a20}
+.echo-hint.recording{color:#9a3838;background:#fff1ee}
+.recording svg{color:#c64e4d}
+.echo-feedback{background:#f0f8ef;text-align:left;justify-content:center;font-size:15px;color:#1a5842}
+.echo-feedback b{display:block;font-size:16px}
+.echo-feedback p{font-size:14px;line-height:1.4;color:#48665d;overflow-wrap:anywhere;max-height:4.2em;overflow:auto}
+.score{width:67px;height:67px;flex:none;display:grid;place-items:center;border-radius:50%;background:conic-gradient(#32966b var(--score),#cfe4d9 0)}
+.score span{width:56px;height:56px;border-radius:50%;display:flex;align-items:baseline;justify-content:center;padding-top:11px;background:#fff;font-weight:800;font-size:22px;line-height:1.45}
+.score small{font-size:11px}
+.score.perfect{background:#f4be41;color:#945009}
+.score.perfect span{background:#fffbed}
+.echo-nav{gap:clamp(12px,2vw,26px);margin-top:-5px}
+.echo-nav .textbtn{min-height:44px;color:#576868;gap:4px}
+#dictate{width:min(100%,390px)}
+#dictate label{display:block;text-align:left;line-height:1.6;font-size:14px;color:#526163;margin-bottom:9px}
+#dictate .primary{white-space:nowrap;font-size:16px}
+.echo-report{border-block:1px solid #eeeadd;padding:12px 0;margin-bottom:14px;font-size:15px}
+.echo-report h3{margin:0 0 6px;gap:6px;color:var(--deep);font-size:16px}
+.echo-report small{margin-left:auto;color:#647275;font-weight:550}
+.echo-report>div{justify-content:space-between;line-height:1.85}
+.echo-report p{margin:4px auto 0;font-size:14px}
+.echo-report [lang=en]{font-weight:670;color:var(--deep)}
+@media(max-width:850px) and (orientation:portrait),(max-width:690px){
+ .echo-panel{gap:12px;padding:7px 4px 0}
+ .echo-head{font-size:15px;gap:12px;margin-bottom:15px}
+ .echo-head span{gap:4px}
+ .echo-tools .small{min-height:43px}
+ .echo-text{font-size:clamp(23px,6.2vw,29px);gap:0 4px}
+ .echo-feedback,.echo-hint{min-height:84px;padding:9px 10px;gap:10px}
+ .echo-feedback b{font-size:15px}
+ .echo-nav{gap:20px}
+ .practice .picture{max-width:min(100%,47svh)}
+ .practice.lesson{padding-top:18px}
+}
+@media(max-height:740px) and (max-width:690px),(max-height:600px) and (orientation:landscape){
+ .echo-panel{padding:2px 4px 0;gap:8px}
+ .echo-head{margin-bottom:10px}
+ .practice.lesson{padding-top:9px}
+ .echo-hint,.echo-feedback{min-height:74px;font-size:14px;padding:7px 10px}
+ .echo-text{font-size:22px;gap:0 3px}
+ .score{width:60px;height:60px}
+ .score span{width:51px;height:51px;font-size:20px}
+ .echo-nav{gap:14px}
+ .echo-nav .textbtn{font-size:13px}
+ .practice .picture{max-width:min(100%,43svh)}
+ .duo button{font-size:16px}
+}
+@media(max-width:360px),(max-height:600px) and (orientation:landscape){
+ .duo button{gap:4px;letter-spacing:0;font-size:15px}
+ .echo-nav,.echo-head,.utility{gap:9px}
+ .echo-nav .textbtn{gap:2px}
+ .echo-head span{gap:3px}
+ .echo-head i{width:10px}
+ .utility .textbtn{font-size:13px}
+}

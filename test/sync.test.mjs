@@ -2,6 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {once} from 'node:events'
 import {fresh,act} from '../public/lesson.mjs'
+import {newPractice,recordScore} from '../public/echo.mjs'
 import {makeServer} from '../server.mjs'
 
 test('device pairing, revisions, privacy and independent readers', async t=>{
@@ -26,6 +27,10 @@ test('device pairing, revisions, privacy and independent readers', async t=>{
  await api('join',{code:a.code},'',404)
  assert.deepEqual(b.records.cake.value,p)
  const train={...fresh('train'),page:4}
+ train.echo=newPractice(10)
+ train.echo.index=6
+ recordScore(train.echo,'voice',80)
+ recordScore(train.echo,'input',100)
  const write=(key,value,revision,token,expected)=>api('save',{key,value,revision},token,expected)
  await write('train',train,0,b.token)
  act('cake',p,'two')
@@ -33,6 +38,8 @@ test('device pairing, revisions, privacy and independent readers', async t=>{
  const other=await api('read',{},b.token)
  assert.deepEqual(other.records.cake.value,p)
  assert.equal(other.records.train.value.page,4)
+ assert.deepEqual(other.records.train.value.echo,train.echo)
+ await write('train',{...train,echo:{...train.echo,transcript:'private'}},1,a.token,400)
  const conflict=await write('cake',fresh('cake'),1,b.token,409)
  assert.equal(conflict.current.revision,2);assert.equal(conflict.current.value.food,'ice')
  await write('cake',{...p,transcript:'private'},2,b.token,400)
