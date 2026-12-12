@@ -1,0 +1,13 @@
+.DS_Store
+.env
+.env.*
+!.env.example
+data/
+node_modules/
+*.pem
+*.key
+*.sqlite*
+*.log
+*.zip
+需求梳理.md
+家庭试用码.png
