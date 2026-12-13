@@ -1,7 +1,10 @@
+import {space,spaceQuestions,spaceAnswer,spaceConcepts} from './space.mjs'
+
 // No transcripts, audio, or arbitrary user strings belong in saved progress.
 export const books = {
   train: {
     name:'哥哥', title:'The Blue Train', cn:'蓝色电车', level:'分级阅读 C–D', time:'8 分钟', cover:'train1',
+    turns:['why','color'], tip:'看看车票，问问他 “Why does Kai wait?”',
     pages:[
       ['train1', 'Kai loves trains.', '凯喜欢电车。'],
       ['train2', 'He has a blue ticket. He needs the blue train.', '他有一张蓝色的票。他要坐蓝色电车。'],
@@ -12,8 +15,11 @@ export const books = {
     ],
     talk:'想想凯为什么要等车', tell:'用三幅图讲讲凯的旅程',
   },
+  space,
   cake: {
     name:'妹妹', title:'Cake, Please!', cn:'甜品小店', level:'英语启蒙', time:'5 分钟', cover:'cake1',
+    turns:['order','ice','cake','thanks'], clerkTurns:['serve','welcome'], endArt:'cake6',
+    tip:'一起开甜品店，轮流说 “Here you go!” 和 “Thank you!”',
     pages:[
       ['cake2', 'Hello! I’m Momo.', '你好！我是小猫店长莫莫。'],
       ['cake1', 'Welcome to my shop!', '欢迎来我的甜品店！'],
@@ -24,8 +30,12 @@ export const books = {
   }
 }
 export const stages=['read','talk','tell','done']
+export function turnsFor(key,clerk){
+  return clerk?books[key].clerkTurns:books[key].turns
+}
 export function fresh(key, clerk=false) {
-  return {stage:'read',page:0,turn:key==='train'?'why':clerk?'serve':'order',clerk:!!clerk,food:clerk?'ice':'cake',size:clerk?1:2,
+  clerk=!!(clerk&&books[key].clerkTurns)
+  return {stage:'read',page:0,turn:turnsFor(key,clerk)[0],clerk,food:clerk?'ice':'cake',size:clerk?1:2,
     frame:0, covered:0, hints:0, retry:0, flipped:false, stats:counts(), previous:null, rounds:0}
 }
 function counts(){return {solo:0, help:0, model:0, skip:0, unheard:0, taps:0, told:0}}
@@ -40,6 +50,7 @@ export function serving(p){
 }
 export function resultArt(p){return p.food==='ice'?'ice'+p.size:'portion'+p.size}
 export function frames(key,p){
+  if(key==='space')return space.frames
   if(key==='train')return [
     ['train3','What comes first?', '什么车先到了？','A red…','A red train comes.','red'],
     ['train4','What does Kai do on the platform?', '凯在站台上做什么？','Kai…','Kai waits for the blue train.','wait'],
@@ -60,6 +71,7 @@ export function question(key,p){
     return {art,en,zh,starter,model,concept,choices:[]}
   }
   const q={
+    ...spaceQuestions,
     why:['train3','Why does Kai wait?','凯为什么要等车？','He needs…','He needs the blue train.',['The train is red.','He needs the blue train.']],
     color:['train2','Which train does Kai need?','凯要坐什么颜色的车？','The blue…','The blue train.',['The blue train.','The red train.']],
     order:['cake4','Cake or ice cream?','想要蛋糕还是冰淇淋？','I want…','Cake, please!',['Cake','Ice cream']],
@@ -90,8 +102,9 @@ export function evaluate(key,p,text){
   if(w('i dont know|i do not know|im not sure|help|say again|no idea|i dont understand'))return {tryAgain:'Let’s look together.',askedHelp:true}
   if(p.stage==='tell'){
     const list=frames(key,p)
+    const spaceStory=key==='space'?spaceConcepts(w):null
     let covered=p.covered||0, gained=0
-    const matches=concept=>concept==='portion'?
+    const matches=concept=>spaceStory?spaceStory[concept]:concept==='portion'?
       p.food==='ice'?(p.size===2?c.two:c.one)&&!c.cake:(p.size===2?c.big:c.little)&&!c.ice
       :concept==='on'?c.on&&!w('doesnt get on|didnt get on|not get on|on the red train|boards the red train')
       :concept==='red'?c.red&&!w('not red|not a red|not the red')
@@ -105,6 +118,7 @@ export function evaluate(key,p,text){
     const next=list.findIndex((_,i)=>!(covered&(1<<i)))
     return {frame:next,covered,gained,line:next<0?'Well done!':next===p.frame?'Let’s go back a little.':'Yes! '+list[p.frame][4],end:next<0}
   }
+  if(key==='space')return spaceAnswer(p.turn,w)
   const dessert=w('not cake|no cake')?'ice':w('not ice|no ice')?'cake':c.ice&&!c.cake?'ice':c.cake&&!c.ice?'cake':null
   function portion(food){
     const size=food==='ice'?(c.two?2:c.one?1:0):(c.little?1:c.big?2:0)
@@ -150,6 +164,7 @@ function scoreAnswer(p,q,r,via){
   const score=r.tryAgain?0:partial?50:100
   let reason
   if(score===0)reason=tell?'还没听到这幅图的关键情节。':'还没听到这道题的要点。'
+  else if(r.reason)reason=r.reason
   else if(partial)reason=tell?'讲到了后面的情节，再补一补这幅图。':'有线索了，再说说凯要坐哪辆车。'
   else if(tell)reason=r.gained>1?'一次讲出了 '+r.gained+' 个情节！':'讲到了这幅图的关键情节！'
   else reason={

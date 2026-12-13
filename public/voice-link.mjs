@@ -5,8 +5,8 @@ import {valid} from './progress.mjs'
 // This route contains only a book identifier and a 1-based sentence number.
 // Never include connection credentials, transcripts or previous scores.
 export function voiceRoute(hash){
-  const match=/^#echo\/(train|cake)\/([1-9]\d?)$/.exec(hash)
-  if(!match)return null
+  const match=/^#echo\/([a-z]+)\/([1-9]\d?)$/.exec(hash)
+  if(!match||!Object.hasOwn(books,match[1]))return null
   const key=match[1],index=Number(match[2])-1
   return index<prompts(books[key]).length?{key,index}:null
 }

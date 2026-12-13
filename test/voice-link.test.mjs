@@ -5,6 +5,9 @@ import {voiceRoute,scoreMessage,isFamilyOrigin,launchPractice,connectToFamily} f
 test('only known sentence numbers may be opened',()=>{
   assert.deepEqual(voiceRoute('#echo/train/9'),{key:'train',index:8})
   assert.deepEqual(voiceRoute('#echo/cake/7'),{key:'cake',index:6})
+  assert.deepEqual(voiceRoute('#echo/space/10'),{key:'space',index:9})
+  assert.equal(voiceRoute('#echo/space/11'),null)
+  assert.equal(voiceRoute('#echo/constructor/1'),null)
   for(const s of ['#echo/train/0','#echo/cake/8','#echo/train/11','#echo/__proto__/1','#echo/train/8?text=secret'])assert.equal(voiceRoute(s),null)
 })
 test('accept only an expected book, numeric score and a private family origin',()=>{

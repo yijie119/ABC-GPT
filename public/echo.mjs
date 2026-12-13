@@ -7,16 +7,17 @@ export function prompts(book){
     sentences(line).map(text=>({art,text,alt,page})))
 }
 
-// Accept common spellings of the same sounds in these two stories. Keep
+// Accept common spellings of the same sounds in the stories. Keep
 // "train" distinct from "trains", for instance, so the ending is worth hearing.
 const equivalents=new Map(Object.entries({
   kye:'kai',cai:'kai',ky:'kai',blew:'blue',hear:'here',sea:'see',weights:'waits',
-  two:'to',too:'to','2':'to',u:'you'
+  two:'to',too:'to','2':'to',u:'you',whole:'hole',cannot:'cant'
 }))
 function tokens(text){
   const normalized=text.toLowerCase().replace(/[’']/g,'').replace(/[^a-z0-9]+/g,' ')
     .replace(/\bi am\b/g,'im').replace(/\bmo mo\b/g,'momo')
-    .replace(/\bicecream\b/g,'ice cream').trim()
+    .replace(/\bicecream\b/g,'ice cream').replace(/\bblackhole\b/g,'black hole')
+    .replace(/\bcan not\b/g,'cant').trim()
   return normalized?normalized.split(' ').map(w=>equivalents.get(w)||w):[]
 }
 

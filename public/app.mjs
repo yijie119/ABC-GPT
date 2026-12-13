@@ -19,6 +19,7 @@ const sparkle=`<svg class="spark" viewBox="0 0 54 56" fill="currentColor" aria-h
 sheet.addEventListener('close',()=>{if(!listen)audio.stop()})
 let key,p,view='home',toastTimer,auto=false,advance,listen=false,zh=false,expanded=false,feedback='',message='',code='',voiceConsent=false
 const linesByBook=Object.fromEntries(Object.entries(books).map(([id,b])=>[id,prompts(b)]))
+const bookIds=Object.keys(books)
 const practicing=()=>view==='book'&&p?.echo?.index!=null
 const currentLine=()=>linesByBook[key][p.echo.index]
 const macPort=$('meta[name="mac-voice"]')?.content
@@ -48,14 +49,14 @@ function card(id){
   const b=books[id],v=state.books[id]
   const started=v&&(v.echo?.index!=null||v.page>0||v.stage!=='read')
   const flag=v?.echo?.index!=null?icon('mic',16)+' 继续跟读':v?.stage==='done'?icon('circle-check',16)+' 练习完成':started?icon('book-open',16)+' 继续'+stagesCN[v.stage]:''
-  return `<button class="book ${id}" data-do="open:${id}" aria-label="${b.name}，${b.title}，${started?'继续':'开始阅读'}">
+  return `<button class="book ${id}" data-do="open:${id}" aria-label="${b.name}，${b.cn}，${b.title}，${started?'继续':'开始阅读'}">
     <span class="cover">${img(b.cover)}${flag?`<span class="flag">${flag}</span>`:''}</span>
-    <span class="bookfoot"><span class="name">${b.name}<small lang="en">${b.title}</small></span><span class="go">${icon('arrow-right',29)}</span></span>
+    <span class="bookfoot"><span class="name"><span class="owner">${b.name}</span>${b.cn}<small lang="en">${b.title}</small></span><span class="go">${icon('arrow-right',29)}</span></span>
     </button>`
 }
 function home(){
   return `${header()}<div class="welcome"><div class="invite"><h1>${sparkle}今天谁来<span>读故事</span>？${sparkle}</h1>
-  <p>选一本绘本，开始你的英语故事时间</p></div><div class="books">${card('train')}${card('cake')}</div></div>`
+  <p>选一本绘本，开始你的英语故事时间</p></div><div class="books">${bookIds.map(card).join('')}</div></div>`
 }
 function steps(){
   const labels=['听绘本','开口说','讲故事']
@@ -68,11 +69,14 @@ function reader(){
   return `<header class="inside"><nav>${back()}${guide()}</nav><div class="booktitle"><b lang="en">${book.title}</b><small>${book.name} · ${book.level}${p.clerk?' · 店员':''}</small></div>${sound()}</header>
     <div class="lesson ${practicing()?'practice':reply?'scored':p.stage}">${body}</div>`
 }
+const labels=[['black hole','黑洞'],['hot gas','高温气体']]
 function reading(){
   const pages=books[key].pages, [art,line,cn]=pages[p.page], last=p.page===pages.length-1
   const flip=art==='cake3'
+  const explore=art==='space3'?labels.map(([en,cn],i)=>
+    btn('label:'+i,icon('volume-2',16)+(zh?cn:en),'wordmark mark'+i,'听单词 '+en)).join(''):''
   return `<div class="spread">
-    <div class="picture">${img(art,cn)}${flip?btn('flip',icon('rotate-cw',20)+' 转正菜单','rotate','把菜单转正'):''}</div>
+    <div class="picture">${img(art,cn)}${flip?btn('flip',icon('rotate-cw',20)+' 转正菜单','rotate','把菜单转正'):''}${explore}</div>
     <div class="paper">
       <div class="pagebar">${btn('prev',icon('chevron-left',22),'bare','上一页',p.page===0?'disabled':'')}<span class="dots">${pages.map((_,i)=>btn('page:'+i,`<i></i>`,i===p.page?'selected':'','第 '+(i+1)+' 页')).join('')}</span><span>${p.page+1} / ${pages.length}</span></div>
       <div class="copy"><div lang="en" class="sentences">${sentences(line).map((s,i)=>btn('line:'+i,s,'sentence','听一句 '+s)).join(' ')}</div>${zh?`<p class="translation">${cn}</p>`:''}</div>
@@ -275,7 +279,7 @@ function answerFeedback(){
 function conversation(){
   const tell=p.stage==='tell',q=question(key,p),list=frames(key,p)
   const hint=p.hints>=2, showModel=p.hints===4
-  const caption=tell?'看图讲故事  ·  '+(p.frame+1)+' / '+list.length:key==='train'?'想一想，回答问题':p.clerk?'你是小店员':'跟 Momo 点甜品'
+  const caption=tell?'看图讲故事  ·  '+(p.frame+1)+' / '+list.length:p.clerk?'你是小店员':books[key].talk
   const pics=tell?`<div class="film">${list.map(([art],i)=>`<span class="${i===p.frame?'current':''}">${img(art)}</span>`).join('')}</div>`:''
   const direct=audio.canListen||voiceSite
   const speakingHint=listen?(grading?'正在打分…':ready?'说完打分':'正在准备…'):voiceSite?'打开语音问答':'语音回答'
@@ -313,7 +317,8 @@ function reportAnswers(scores){
   return `<div class="echo-report"><h3>${icon('messages-square',17)}本轮问答和复述 <small>平均内容分</small></h3>${rows.join('')}</div>`
 }
 function finished(){
-  return `<div class="finish"><div class="picture">${img(key==='cake'?'cake6':'train6')}</div>
+  const book=books[key]
+  return `<div class="finish"><div class="picture">${img(book.endArt||book.pages.at(-1)[0])}</div>
     <div class="last"><span class="medal">${icon('star',34)}</span><h1>${p.stats.told===frames(key,p).length?'故事讲完啦！':'练习结束啦！'}</h1>
     <p>${p.stats.told?'这次你看图表达了 '+p.stats.told+' 个情节。':'下次再来试试看图讲故事吧。'}</p>
     ${reportAnswers(p.scores)}
@@ -332,8 +337,8 @@ function report(id){
   const b=books[id],v=state.books[id],s=v?.stats
   const fields={solo:'独立作答',help:'提示后答',taps:'点选',model:'听示范',skip:'跳过',unheard:'未听清'}
   const tip=s?.unheard>1?'试试安静的房间，或用听写输入。未听清的次数不代表答错。':
-    v?.stage==='done'&&s.told===frames(id,v).length?(id==='train'?'下次试试用 first、then 和 finally 把三个画面连起来。':'下次交换角色，让孩子来当店长或顾客。'):
-    id==='train'?'看看车票，问问他 “Why does Kai wait?”':'一起开甜品店，轮流说 “Here you go!” 和 “Thank you!”'
+    v?.stage==='done'&&s.told===frames(id,v).length?(b.clerkTurns?'下次交换角色，让孩子来当店长或顾客。':'下次试试用 first、then 和 finally 把三个画面连起来。'):
+    b.tip
   return `<section class="report ${id}"><div class="reporthead">${img(b.cover)}<div><h2>${b.name}</h2>${b.title}</div></div>
     <h3>${resume(id,v)}</h3>
     <div class="stats">${Object.entries(fields).map(([k,label])=>`<div><b>${s?.[k]||0}</b>${label}</div>`).join('')}</div>
@@ -343,12 +348,12 @@ function report(id){
     <div class="tip">${tip}</div></section>`
 }
 function conflictBlock(){
-  return Object.entries(state.conflict||{}).map(([id,r])=>`<div class="conflict"><h3>${books[id].name}有两份进度，请选择保留哪份</h3>
+  return Object.entries(state.conflict||{}).map(([id,r])=>`<div class="conflict"><h3>${books[id].name}的《${books[id].cn}》有两份进度，请选择保留哪份</h3>
     ${btn('local:'+id,'本机 · '+resume(id,state.books[id]),'choice')}${btn('remote:'+id,'另一台 · '+resume(id,r.value),'choice')}</div>`).join('')
 }
 function parent(){
   return `<header class="inside">${back()}<h1>家长中心</h1>${simple('refresh','refresh-cw','更新进度')}</header>
-    <div class="parents"><div class="reports">${report('train')}${report('cake')}</div>
+    <div class="parents"><div class="reports">${bookIds.map(report).join('')}</div>
     <p class="footnote">问答和复述按故事要点评分，答到要点 100 分、答到部分线索 50 分、未匹配 0 分。本轮每题取最高分。跟读分按单词和顺序匹配，每句取历次最高分。只对已评分的题目或句子求平均，语音和输入分开统计。识别可能有误，分数不能衡量发音和语调。</p>
     <section class="settings"><h2>${icon('tablet-smartphone')}设备同步</h2><p id="status">${status||(state.token?'已关联家庭，联网后自动同步进度。':'进度保存在本机。用配对码把另一台设备连进来。')}</p>
     ${conflictBlock()}
@@ -383,8 +388,8 @@ function navigate(to,id,push=true){
 function fromUrl(){
   const id=location.hash.slice(1)
   if(sheet.open)sheet.close()
-  const linked=/^answer\/(train|cake)$/.exec(id)
-  if(linked&&window.opener){
+  const linked=/^answer\/([a-z]+)$/.exec(id)
+  if(linked&&Object.hasOwn(books,linked[1])&&window.opener){
     clean();view='connecting'
     app.innerHTML='<p class="guide">正在接续家庭版的问题…</p>'
     connectTalk(linked[1],(progress,send)=>{
@@ -396,8 +401,8 @@ function fromUrl(){
     advance=setTimeout(()=>{if(view==='connecting'){navigate('home');toast('未能接续，请在原页面重试。')}},6500)
     return
   }
-  const direct=/^talk\/(train|cake)$/.exec(id)
-  if(direct){
+  const direct=/^talk\/([a-z]+)$/.exec(id)
+  if(direct&&Object.hasOwn(books,direct[1])){
     const book=direct[1]
     history.replaceState({},'','#'+book)
     navigate('book',book,false)
@@ -560,11 +565,11 @@ document.addEventListener('click',async e=>{
     case 'reviewpage':say(books[key].pages[+arg][1]);break
     case 'guide':
       stop();render()
-      say(view==='home'?'哥哥，点蓝色的电车。妹妹，点小猫店长。':reply?
+      say(view==='home'?'哥哥，可以选蓝色电车，或者去太空看黑洞。妹妹，点小猫店长。':reply?
         ('这次得了'+reply.score+'分。'+reply.reason+(reply.moved?'可以继续，也可以再答一次。':'可以再答一次，或者看提示。')):practicing()?
         (audio.canListen?'点开始跟读，看到正在听，就大声读这句话。读完，点读完打分。':voiceSite?'点打开语音版，再点开始跟读。':'点输入框，用英文键盘上的麦克风读这句话，再点打分。'):
         p.stage==='read'?
-        (key==='cake'&&p.page===2?'点一下转正菜单，看看有什么好吃的。':'点英文听一听。想自己读吗？点跟读打分，试一试。'):
+        (key==='space'&&p.page===2?'点图里的小喇叭，听听黑洞和高温气体用英语怎么说。':key==='cake'&&p.page===2?'点一下转正菜单，看看有什么好吃的。':'点英文听一听。想自己读吗？点跟读打分，试一试。'):
         p.stage==='done'?'想再读一次吗？点下面的大按钮吧。':
         audio.canListen?'点语音回答，等显示正在听，用英语回答问题。说完点说完打分。':voiceSite?'点打开语音问答，再点语音回答。':'用英文键盘听写答案，再点打分。',{zh:true})
       break
@@ -584,6 +589,9 @@ document.addEventListener('click',async e=>{
     case 'zh':
       stop();zh=!zh;render()
       if(zh)say(books[key].pages[p.page][2],{zh:true})
+      break
+    case 'label':
+      stop();render();say(labels[+arg][0],{slow:true})
       break
     case 'line':{
       stop();render()

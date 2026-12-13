@@ -7,7 +7,7 @@ import {valid} from '../server.mjs'
 test('every practice line maps to the picture and a tappable word per token',()=>{
   for(const [key,book] of Object.entries(books)){
     const lines=prompts(book)
-    assert.equal(lines.length,key==='train'?10:7)
+    assert.equal(lines.length,{train:10,space:10,cake:7}[key])
     book.pages.forEach(([art,copy],i)=>{
       const page=lines.filter(l=>l.page===i)
       assert.equal(page.map(l=>l.text).join(' '),copy)
@@ -25,7 +25,9 @@ test('common speech spellings, punctuation, spacing and contractions',()=>{
     ['I’m Momo.',"I'm Momo!"],['I’m Momo.','I am Mo Mo'],
     ['Kai waits.','Kye weights'],['I have ice cream.',' I HAVE  icecream'],
     ['Can you see the sea?','can you see the see'],
-    ['Here comes the blue train!', 'hear comes the blew train']
+    ['Here comes the blue train!', 'hear comes the blew train'],
+    ['Look at the black hole!', 'look at the black whole'],
+    ['Light can’t get out.', 'light cannot get out']
   ])assert.equal(compareLine(text,heard).score,100,heard)
 })
 test('word order, missing endings, extra words and duplicates affect the feedback',()=>{

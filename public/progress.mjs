@@ -1,4 +1,4 @@
-import {books,fresh,stages} from './lesson.mjs'
+import {books,fresh,stages,turnsFor,frames} from './lesson.mjs'
 import {prompts,newPractice} from './echo.mjs'
 
 const allowed=(arr,val)=>arr.includes(val)
@@ -18,10 +18,12 @@ function validPractice(key,data){
 export function valid(key,p){
   if(typeof key!=='string'||!Object.hasOwn(books,key)||!object(p))return false
   const shape=fresh(key)
-  const turns=key==='train'?['why','color']:p.clerk?['serve','welcome']:['order','ice','cake','thanks']
+  const turns=turnsFor(key,p.clerk)
+  if(!turns)return false
+  const pictures=frames(key,p)
   if(Object.hasOwn(p,'scores')){
     shape.scores=null
-    const items=[...turns,'frame0','frame1',...(key==='train'?['frame2']:[])]
+    const items=[...turns,...pictures.map((_,i)=>'frame'+i)]
     const validList=list=>object(list)&&Object.entries(list).every(([k,n])=>items.includes(k)&&[0,50,100].includes(n))
     if(!exact(p.scores,{voice:{},input:{}})||!validList(p.scores.voice)||!validList(p.scores.input))return false
   }
@@ -31,9 +33,9 @@ export function valid(key,p){
   }
   if(!exact(p,shape))return false
   return allowed(stages,p.stage)&&validNum(p.page,books[key].pages.length-1)
-    &&validNum(p.covered,key==='train'?7:3)
+    &&validNum(p.covered,(1<<pictures.length)-1)
     &&typeof p.clerk==='boolean'&&typeof p.flipped==='boolean'&&allowed(['cake','ice'],p.food)&&allowed([1,2],p.size)
-    &&validNum(p.frame,key==='train'?2:1)&&validNum(p.hints,4)&&validNum(p.retry,2)&&validNum(p.rounds)
+    &&validNum(p.frame,pictures.length-1)&&validNum(p.hints,4)&&validNum(p.retry,2)&&validNum(p.rounds)
     &&allowed(turns,p.turn)
     &&stats(p.stats)&&(p.previous===null||stats(p.previous))
 }
